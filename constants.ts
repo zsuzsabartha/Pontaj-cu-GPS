@@ -225,6 +225,8 @@ const generateHolidays = (years: number[]): Holiday[] => {
         holidays.push(
             { id: `hny-${year}`, date: `${year}-01-01`, name: 'Anul Nou' },
             { id: `hny2-${year}`, date: `${year}-01-02`, name: 'Anul Nou (Ziua 2)' },
+            { id: `hbob-${year}`, date: `${year}-01-06`, name: 'Boboteaza' },
+            { id: `hsib-${year}`, date: `${year}-01-07`, name: 'Sfântul Ioan Botezătorul' },
             { id: `hup-${year}`, date: `${year}-01-24`, name: 'Unirea Principatelor Române' },
             { id: `hlm-${year}`, date: `${year}-05-01`, name: 'Ziua Muncii' },
             { id: `hzc-${year}`, date: `${year}-06-01`, name: 'Ziua Copilului' },
