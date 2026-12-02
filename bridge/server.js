@@ -81,6 +81,10 @@ const ensurePhase1Schema = () => {
           ALTER TABLE timesheets ADD distance_to_office INT NULL;
         IF COL_LENGTH('timesheets', 'end_distance_to_office') IS NULL
           ALTER TABLE timesheets ADD end_distance_to_office INT NULL;
+        IF COL_LENGTH('timesheets', 'start_device') IS NULL
+          ALTER TABLE timesheets ADD start_device NVARCHAR(20) NULL;
+        IF COL_LENGTH('timesheets', 'end_device') IS NULL
+          ALTER TABLE timesheets ADD end_device NVARCHAR(20) NULL;
 
         IF COL_LENGTH('breaks', 'start_lat') IS NULL
           ALTER TABLE breaks ADD start_lat DECIMAL(10,8) NULL;
@@ -880,6 +884,8 @@ const handleGetTimesheets = asyncHandler(async (req, res) => {
                 startLocation: r.start_lat != null && r.start_long != null ? { latitude: Number(r.start_lat), longitude: Number(r.start_long) } : undefined,
                 endLocation: r.end_lat != null && r.end_long != null ? { latitude: Number(r.end_lat), longitude: Number(r.end_long) } : undefined,
                 detectedScheduleId: r.detected_schedule_id,
+                startDevice: r.start_device || undefined,
+                endDevice: r.end_device || undefined,
                 notes: r.notes || undefined,
                 logs: logsByTs.get(r.id) || [],
                 breaks: []
@@ -911,7 +917,7 @@ app.post('/api/v1/seed/timesheets', asyncHandler(async (req, res) => {
     const existingBreaksMap = new Map();
 
     for (const t of items) {
-        const existing = await pool.request().input('id', t.id).query('SELECT id, user_id, date, start_time, end_time FROM timesheets WHERE id = @id');
+        const existing = await pool.request().input('id', t.id).query('SELECT id, user_id, date, start_time, end_time, start_device, end_device FROM timesheets WHERE id = @id');
         const existingRow = existing.recordset[0] || null;
         existingMap.set(t.id, existingRow);
         const existingBreaks = existingRow
@@ -936,6 +942,7 @@ app.post('/api/v1/seed/timesheets', asyncHandler(async (req, res) => {
     await transaction.begin();
     const savedTimesheets = [];
     try {
+        const clientDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(String(req.headers['user-agent'] || '')) ? 'MOBILE' : 'DESKTOP';
         for (const t of items) {
             const existingRow = existingMap.get(t.id);
             const existingBreaks = existingBreaksMap.get(t.id) || [];
@@ -993,6 +1000,10 @@ app.post('/api/v1/seed/timesheets', asyncHandler(async (req, res) => {
             const dist = t.distanceToOffice != null ? Math.round(t.distanceToOffice) : null;
             const endDist = t.endDistanceToOffice != null ? Math.round(t.endDistanceToOffice) : null;
 
+            const effectiveStartDevice = !tsExists ? clientDevice : (existingRow.start_device || null);
+            const effectiveEndDevice = (t.clockAction === 'CLOCK_OUT' || (!existingRow?.end_time && effectiveEnd))
+                ? clientDevice
+                : (existingRow?.end_device || null);
             await transaction.request()
                .input('id', t.id).input('uid', t.userId).input('date', effectiveDate)
                .input('start', effectiveStart).input('end', effectiveEnd)
@@ -1002,12 +1013,14 @@ app.post('/api/v1/seed/timesheets', asyncHandler(async (req, res) => {
                .input('elat', eLat).input('elong', eLong)
                .input('dist', dist).input('edist', endDist)
                .input('notes', t.notes || null)
+               .input('sdev', effectiveStartDevice)
+               .input('edev', effectiveEndDevice)
                .query(tsExists
                    ? `UPDATE timesheets SET user_id = @uid, date = @date, start_time = @start, end_time = @end, status = @status,
                        matched_office_id = @oid, detected_schedule_id = @sid, start_lat = @slat, start_long = @slong,
-                       end_lat = @elat, end_long = @elong, distance_to_office = @dist, end_distance_to_office = @edist, notes = @notes WHERE id = @id`
-                   : `INSERT INTO timesheets (id, user_id, date, start_time, end_time, status, matched_office_id, detected_schedule_id, start_lat, start_long, end_lat, end_long, distance_to_office, end_distance_to_office, notes) 
-                       VALUES (@id, @uid, @date, @start, @end, @status, @oid, @sid, @slat, @slong, @elat, @elong, @dist, @edist, @notes)`);
+                       end_lat = @elat, end_long = @elong, distance_to_office = @dist, end_distance_to_office = @edist, notes = @notes, start_device = @sdev, end_device = @edev WHERE id = @id`
+                   : `INSERT INTO timesheets (id, user_id, date, start_time, end_time, status, matched_office_id, detected_schedule_id, start_lat, start_long, end_lat, end_long, distance_to_office, end_distance_to_office, notes, start_device, end_device) 
+                       VALUES (@id, @uid, @date, @start, @end, @status, @oid, @sid, @slat, @slong, @elat, @elong, @dist, @edist, @notes, @sdev, @edev)`);
             
             if (effectiveBreaks && effectiveBreaks.length > 0) {
                 for (const b of effectiveBreaks) {
@@ -1046,6 +1059,8 @@ app.post('/api/v1/seed/timesheets', asyncHandler(async (req, res) => {
                 date: effectiveDate,
                 startTime: effectiveStart,
                 endTime: effectiveEnd || undefined,
+                startDevice: effectiveStartDevice || undefined,
+                endDevice: effectiveEndDevice || undefined,
                 breaks: effectiveBreaks
             });
         }

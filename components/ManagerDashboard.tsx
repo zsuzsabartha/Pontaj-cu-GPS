@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { User, Timesheet, LeaveRequest, CorrectionRequest, BreakStatus, LeaveStatus, ShiftStatus, Company, Office, BreakConfig, LeaveConfig, Holiday, Role } from '../types';
-import { FileText, Coffee, Users, AlertOctagon, LayoutList, Calendar, CheckCircle, Clock4, Stethoscope, Palmtree, CheckSquare, AlertCircle, MapPin, PlusCircle, Filter, ChevronLeft, ChevronRight, Slash, LogIn, LogOut, PartyPopper, Moon, Sun, XCircle, History, Download, BarChart3, Search, Smartphone, KeyRound, RotateCcw, QrCode, X } from 'lucide-react';
+import { FileText, Coffee, Users, AlertOctagon, LayoutList, Calendar, CheckCircle, Clock4, Stethoscope, Palmtree, CheckSquare, AlertCircle, MapPin, PlusCircle, Filter, ChevronLeft, ChevronRight, Slash, LogIn, LogOut, PartyPopper, Moon, Sun, XCircle, History, Download, BarChart3, Search, Smartphone, Monitor, KeyRound, RotateCcw, QrCode, X } from 'lucide-react';
 import { SQLService } from '../services/sqlService';
 import { showToast } from '../utils/toast';
 import MobileInstallQRModal from './MobileInstallQRModal';
@@ -368,7 +368,7 @@ const ManagerDashboard: React.FC<ManagerDashboardProps> = ({
         const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
         const holiday = holidays.find(h => h.date === dashboardDate);
 
-        let events: { icon: React.ReactNode, label: string, time: string, loc: string, locColor: string }[] = [];
+        let events: { icon: React.ReactNode, label: string, time: string, loc: string, locColor: string, device?: string }[] = [];
 
         if (activeLeave) {
             status = 'LEAVE';
@@ -416,7 +416,8 @@ const ManagerDashboard: React.FC<ManagerDashboardProps> = ({
                 label: 'Start',
                 time: new Date(dailyTs.startTime).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' }),
                 loc: startLoc.text,
-                locColor: startLoc.color
+                locColor: startLoc.color,
+                device: dailyTs.startDevice
             });
 
             // 2. Breaks Events (Chronological)
@@ -452,7 +453,8 @@ const ManagerDashboard: React.FC<ManagerDashboardProps> = ({
                     label: 'Stop',
                     time: new Date(dailyTs.endTime).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' }),
                     loc: endLoc.text,
-                    locColor: endLoc.color
+                    locColor: endLoc.color,
+                    device: dailyTs.endDevice
                 });
             }
         } else {
@@ -671,6 +673,12 @@ const ManagerDashboard: React.FC<ManagerDashboardProps> = ({
                                                             <span className="text-gray-500 font-medium">{evt.label}</span>
                                                             <span className="text-gray-300">|</span>
                                                             <span className={`font-medium ${evt.locColor}`}>{evt.loc}</span>
+                                                            {evt.device && (
+                                                                <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold ${evt.device === 'MOBILE' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'}`}>
+                                                                    {evt.device === 'MOBILE' ? <Smartphone size={10} /> : <Monitor size={10} />}
+                                                                    {evt.device === 'MOBILE' ? 'Mobil' : 'Calculator'}
+                                                                </span>
+                                                            )}
                                                         </div>
                                                     ))}
                                                 </div>

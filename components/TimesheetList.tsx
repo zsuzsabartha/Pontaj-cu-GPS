@@ -1,7 +1,7 @@
 
 import React, { useMemo } from 'react';
 import { Timesheet, ShiftStatus, BreakStatus, Office, User, BreakConfig, Company, CorrectionRequest } from '../types';
-import { MapPin, CheckSquare, Edit2, AlertCircle, CloudOff, Info, User as UserIcon, Bot, Clock, UserCog, FileQuestion, Hourglass } from 'lucide-react';
+import { MapPin, CheckSquare, Edit2, AlertCircle, CloudOff, Info, User as UserIcon, Bot, Clock, UserCog, FileQuestion, Hourglass, Smartphone, Monitor } from 'lucide-react';
 import SmartTable, { Column } from './SmartTable';
 import { formatDateRO } from '../utils/date';
 
@@ -157,6 +157,16 @@ const TimesheetList: React.FC<TimesheetListProps> = ({ timesheets, offices = [],
                     <div>
                         <div className="font-mono text-gray-700 dark:text-gray-300 font-medium">{start} - {end}</div>
                         {durationStr && <div className="text-[10px] text-gray-400 dark:text-gray-500">{durationStr} Brut</div>}
+                        {(ts.startDevice || ts.endDevice) && (
+                            <div className="flex items-center gap-1 mt-0.5 text-[10px] text-gray-500 dark:text-gray-400">
+                                {(ts.startDevice || ts.endDevice) === 'MOBILE' ? <Smartphone size={10} className="text-emerald-600 dark:text-emerald-400 shrink-0" /> : <Monitor size={10} className="text-blue-600 dark:text-blue-400 shrink-0" />}
+                                <span>
+                                    {ts.startDevice && ts.endDevice && ts.endDevice !== ts.startDevice
+                                        ? `Intrare: ${ts.startDevice === 'MOBILE' ? 'Mobil' : 'Calculator'} / Ieșire: ${ts.endDevice === 'MOBILE' ? 'Mobil' : 'Calculator'}`
+                                        : ((ts.startDevice || ts.endDevice) === 'MOBILE' ? 'Mobil' : 'Calculator')}
+                                </span>
+                            </div>
+                        )}
                     </div>
                 );
             }

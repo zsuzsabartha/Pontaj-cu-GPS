@@ -154,6 +154,8 @@ export interface Timesheet {
   detectedScheduleId?: string; // ID of the automatically detected WorkSchedule
   detectedScheduleName?: string; // Snapshot name
   isSystemAutoCheckout?: boolean; // NEW: Flag for auto-checkout
+  startDevice?: 'MOBILE' | 'DESKTOP' | string;
+  endDevice?: 'MOBILE' | 'DESKTOP' | string;
 }
 
 export interface CorrectionRequest {
