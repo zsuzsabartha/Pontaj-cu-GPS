@@ -363,6 +363,20 @@ const AdminUserManagement: React.FC<AdminUserManagementProps> = ({
         { header: 'Angajat', accessor: 'name', sortable: true, filterable: true, render: (u) => <div className="flex items-center gap-3"><img src={u.avatarUrl} className="w-8 h-8 rounded-full border border-gray-100 dark:border-gray-800" /><div className="transition-colors"><p className="font-bold text-sm text-gray-800 dark:text-gray-200">{u.name}</p><p className="text-xs text-gray-500 dark:text-gray-400">{u.email}</p></div></div> },
         { header: 'ID ERP', accessor: 'erpId', render: (u) => <span className="font-mono text-xs bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 px-2 py-1 rounded transition-colors">{u.erpId || '-'}</span> },
         { header: 'Companie', accessor: (u) => <span className="text-gray-700 dark:text-gray-300 transition-colors">{companies.find(c => c.id === u.companyId)?.name || '-'}</span> },
+        {
+            header: 'Program de lucru',
+            accessor: 'mainScheduleId',
+            render: (u) => {
+                const sch = workSchedules.find(ws => ws.id === u.mainScheduleId);
+                return sch ? (
+                    <span className="font-mono text-xs bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded" title={sch.name}>
+                        {sch.startTime}–{sch.endTime}
+                    </span>
+                ) : (
+                    <span className="text-xs text-gray-400 dark:text-gray-500">-</span>
+                );
+            }
+        },
         { header: 'Status', accessor: 'employmentStatus', render: (u) => getStatusLabel(u.employmentStatus) },
         {
             header: 'Dispozitiv (2FA)',

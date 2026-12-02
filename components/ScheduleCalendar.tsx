@@ -105,7 +105,7 @@ const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({ currentUser, users,
     }
     // Days
     for (let day = 1; day <= daysInMonth; day++) {
-        const schedule = getScheduleForDay(day);
+        const manualSchedule = getScheduleForDay(day);
         const holiday = getHolidayForDay(day);
         const timesheet = getTimesheetForDay(day);
         const rawLeave = getLeaveForDay(day);
@@ -116,6 +116,11 @@ const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({ currentUser, users,
         const isToday = new Date().toDateString() === dayDate.toDateString();
 
         const leave = (isWeekend || holiday) ? null : rawLeave;
+        const defaultSchedule = (!isWeekend && !holiday && targetUserObj?.mainScheduleId)
+            ? workSchedules.find(s => s.id === targetUserObj.mainScheduleId) || null
+            : null;
+        const schedule = manualSchedule || defaultSchedule;
+        const isManualSchedule = Boolean(manualSchedule);
 
         // Calculate total break time & work time
         let totalBreakMinutes = 0;
@@ -176,7 +181,7 @@ const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({ currentUser, users,
                 {/* SECTION 2: Planned Schedule */}
                 <div className="flex-1">
                     {schedule ? (
-                        <div className={`p-0.5 rounded text-[9px] border flex items-center justify-center gap-1 mb-1 transition-colors ${schedule.crossesMidnight ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-100 dark:border-indigo-800' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-gray-700'}`}>
+                        <div title={isManualSchedule ? 'Program planificat manual' : 'Program standard (Navigator)'} className={`p-0.5 rounded text-[9px] border flex items-center justify-center gap-1 mb-1 transition-colors ${schedule.crossesMidnight ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-100 dark:border-indigo-800' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-gray-700'} ${!isManualSchedule ? 'border-dashed opacity-85' : ''}`}>
                             {schedule.crossesMidnight ? <Moon size={8} /> : <Sun size={8} />}
                             <span className="font-mono">{schedule.startTime}-{schedule.endTime}</span>
                         </div>

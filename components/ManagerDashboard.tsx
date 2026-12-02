@@ -345,6 +345,17 @@ const ManagerDashboard: React.FC<ManagerDashboardProps> = ({
     const teamMemberStatuses = teamUsers.map(user => {
         const activeLeave = leaves.find(l => l.userId === user.id && l.startDate <= dashboardDate && l.endDate >= dashboardDate && l.status === LeaveStatus.APPROVED);
         const dailyTs = timesheets.find(t => t.userId === user.id && t.date === dashboardDate);
+        const dayPlan = schedulePlans.find(s => s.userId === user.id && s.date === dashboardDate && !!s.scheduleId);
+        const userSchedule = workSchedules.find(ws => ws.id === (dayPlan?.scheduleId || user.mainScheduleId));
+        let lateMinutes = 0;
+        if (dailyTs && userSchedule && !userSchedule.crossesMidnight && userSchedule.startTime) {
+            const [sh, sm] = userSchedule.startTime.split(':').map(Number);
+            if (!Number.isNaN(sh)) {
+                const schedStart = new Date(`${dashboardDate}T${String(sh).padStart(2, '0')}:${String(sm || 0).padStart(2, '0')}:00`);
+                const diffMin = Math.round((new Date(dailyTs.startTime).getTime() - schedStart.getTime()) / 60000);
+                if (diffMin > 20) lateMinutes = diffMin;
+            }
+        }
 
         // Determine Status
         let status = 'ABSENT';
@@ -455,7 +466,7 @@ const ManagerDashboard: React.FC<ManagerDashboardProps> = ({
             }
         }
 
-        return { user, status, statusColor, events, holiday, breakDurationLabel };
+        return { user, status, statusColor, events, holiday, breakDurationLabel, userSchedule, lateMinutes };
     }).sort((a, b) => (a.status === 'WORKING' ? 0 : 1) - (b.status === 'WORKING' ? 0 : 1));
 
     const activeTeamMembersCount = teamMemberStatuses.filter(s => s.status === 'WORKING').length;
@@ -602,7 +613,7 @@ const ManagerDashboard: React.FC<ManagerDashboardProps> = ({
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
-                                    {teamMemberStatuses.map(({ user, status, statusColor, events, holiday, breakDurationLabel }) => (
+                                    {teamMemberStatuses.map(({ user, status, statusColor, events, holiday, breakDurationLabel, userSchedule, lateMinutes }) => (
                                         <tr key={user.id} className="hover:bg-slate-50 transition">
                                             <td className="px-4 py-3 align-top">
                                                 <div className="flex items-center gap-3">
@@ -612,7 +623,7 @@ const ManagerDashboard: React.FC<ManagerDashboardProps> = ({
                                                     </div>
                                                     <div>
                                                         <p className="font-bold text-gray-800 text-sm">{user.name}</p>
-                                                        <p className="text-[10px] text-gray-400">{user.roles.includes(Role.MANAGER) ? 'Manager' : 'Angajat'}</p>
+                                                        <p className="text-[10px] text-gray-400">{user.roles.includes(Role.MANAGER) ? 'Manager' : 'Angajat'}{userSchedule ? ` • ${userSchedule.startTime}–${userSchedule.endTime}` : ''}</p>
                                                     </div>
                                                 </div>
                                             </td>
@@ -627,6 +638,11 @@ const ManagerDashboard: React.FC<ManagerDashboardProps> = ({
                                                     {/* Show Duration only for Active Break */}
                                                     {status === 'BREAK' && breakDurationLabel && <span className="font-mono text-[9px] opacity-80">({breakDurationLabel})</span>}
                                                 </span>
+                                                {lateMinutes > 0 && (
+                                                    <span className="mt-1 inline-flex items-center justify-center w-full px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800">
+                                                        Întârziat +{lateMinutes}m
+                                                    </span>
+                                                )}
                                                 {/* Show Total Break Duration for Completed Shift */}
                                                 {status === 'COMPLETED' && breakDurationLabel && (
                                                     <div className="text-[9px] text-orange-600 text-center mt-1 font-bold">

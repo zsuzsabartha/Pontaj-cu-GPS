@@ -314,7 +314,7 @@ export default function App() {
                     holidays={holidays}
 
                     schedulePlans={schedulePlans}
-                    // workSchedules passed above
+                    workSchedules={workSchedules}
                     activeLeaveRequest={activeLeaveRequest}
                     shiftStartTime={activeOrTodayTimesheet?.startTime}
                     shiftEndTime={activeOrTodayTimesheet?.endTime}
@@ -558,13 +558,12 @@ export default function App() {
                                 offices={offices}
                                 breakConfigs={breakConfigs}
                                 holidays={holidays}
-                        // workSchedules passed above
-                        schedulePlans={schedulePlans}
+                                workSchedules={workSchedules}
+                                schedulePlans={schedulePlans}
                                 // schedulePlans passed above
 
 
 
-                    // workSchedules passed above
                     activeLeaveRequest={activeLeaveRequest}
                                 shiftStartTime={activeOrTodayTimesheet?.startTime}
                                 shiftEndTime={activeOrTodayTimesheet?.endTime}
@@ -612,8 +611,8 @@ export default function App() {
                         leaveConfigs={leaveConfigs}
                         breakConfigs={breakConfigs}
                         holidays={holidays}
-                        // workSchedules passed above
-                        schedulePlans={schedulePlans}
+                                workSchedules={workSchedules}
+                                schedulePlans={schedulePlans}
 
                         canViewAllCompanies={isAdmin}
                         onApproveLeave={handleApproveLeave}

@@ -68,7 +68,9 @@ const ClockWidget: React.FC<ClockWidgetProps> = ({
     // Check for Holiday
     const todayHoliday = holidays.find(h => h.date === todayDateStr);
     const isWeekend = todayDateObj.getDay() === 0 || todayDateObj.getDay() === 6;
-    const hasScheduledShiftToday = schedulePlans.some(s => s.userId === user.id && s.date === todayDateStr && !!s.scheduleId);
+    const todayPlan = schedulePlans.find(s => s.userId === user.id && s.date === todayDateStr && !!s.scheduleId);
+    const hasScheduledShiftToday = !!todayPlan;
+    const todaySchedule = workSchedules.find(ws => ws.id === (todayPlan?.scheduleId || user.mainScheduleId));
     const userScheduleIds = [user.mainScheduleId, ...(user.alternativeScheduleIds || [])].filter(Boolean);
     const hasShiftWorkSchedule = workSchedules.some(ws => userScheduleIds.includes(ws.id) && (ws.crossesMidnight || /tur[aă]|weekend|gard[aă]|24|12/i.test(ws.name)));
     const hasCoordRole = (user.roles || []).some(r => [Role.ADMIN, Role.MANAGER, Role.HR, Role.PONTATOR].includes(r));
@@ -202,7 +204,21 @@ const ClockWidget: React.FC<ClockWidgetProps> = ({
                 const insideRadius = distance <= (office.radiusMeters || 100) && accuracy <= 200;
                 const outsideWithBuffer = distance > ((office.radiusMeters || 100) + 50) && accuracy <= 100;
 
-                if (currentStatus === ShiftStatus.NOT_STARTED && !shiftEndTime && !isRestrictedDay && !hasApprovedLeave) {
+                const nowLocal = new Date();
+                const nowMin = nowLocal.getHours() * 60 + nowLocal.getMinutes();
+                let withinScheduleWindow = true;
+                if (todaySchedule && !todaySchedule.crossesMidnight && todaySchedule.startTime && todaySchedule.endTime) {
+                    const [sh, sm] = todaySchedule.startTime.split(':').map(Number);
+                    const [eh, em] = todaySchedule.endTime.split(':').map(Number);
+                    if (!Number.isNaN(sh) && !Number.isNaN(eh)) {
+                        const startMin = sh * 60 + (sm || 0);
+                        const endMin = eh * 60 + (em || 0);
+                        if (endMin > startMin) {
+                            withinScheduleWindow = nowMin >= Math.max(0, startMin - 60) && nowMin <= endMin;
+                        }
+                    }
+                }
+                if (currentStatus === ShiftStatus.NOT_STARTED && !shiftEndTime && !isRestrictedDay && !hasApprovedLeave && withinScheduleWindow) {
                     if (insideRadius && autoDismissedRef.current.inDate !== todayDateStr && autoDismissedRef.current.lastAutoInDate !== todayDateStr) {
                         setAutoCountdown(prev => prev?.type === 'IN' ? prev : { type: 'IN', seconds: 5, coords, office, distance });
                     } else if (!insideRadius) {
@@ -226,7 +242,7 @@ const ClockWidget: React.FC<ClockWidgetProps> = ({
             { enableHighAccuracy: true, maximumAge: 15000, timeout: 10000 }
         );
         return () => navigator.geolocation.clearWatch(watchId);
-    }, [autoGpsEnabled, user.isValidated, user.assignedOfficeId, offices, currentStatus, shiftStartTime, shiftEndTime, isRestrictedDay, activeLeaveRequest, todayDateStr]);
+    }, [autoGpsEnabled, user.isValidated, user.assignedOfficeId, offices, currentStatus, shiftStartTime, shiftEndTime, isRestrictedDay, activeLeaveRequest, todayDateStr, todaySchedule]);
 
     useEffect(() => {
         if (!autoCountdown) return;
@@ -437,6 +453,12 @@ const ClockWidget: React.FC<ClockWidgetProps> = ({
                     </div>
                 </div>
 
+                {todaySchedule && !isRestrictedDay && (
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 font-medium">
+                        <Clock size={12} className="text-emerald-500 shrink-0" />
+                        <span>Program azi: <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{todaySchedule.startTime} – {todaySchedule.endTime}</span></span>
+                    </div>
+                )}
                 <div className="flex items-center justify-between gap-2 text-xs text-gray-400 dark:text-gray-500">
                     <div className="flex items-center gap-1">
                     {false && (<div></div>)}
