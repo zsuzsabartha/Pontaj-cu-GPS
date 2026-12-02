@@ -142,6 +142,24 @@ const ensurePhase1Schema = () => {
         UPDATE users SET main_schedule_id = 'sch1' WHERE main_schedule_id IS NULL AND EXISTS (SELECT 1 FROM work_schedules WHERE id = 'sch1');
         UPDATE companies SET name = 'BIOEEL SRL' WHERE id = 'main-entity' AND name = 'main-entity';
       `);
+      const officialHolidays = [
+        ['hny-2026', '2026-01-01', 'Anul Nou'], ['hny2-2026', '2026-01-02', 'Anul Nou (Ziua 2)'],
+        ['hbob-2026', '2026-01-06', 'Boboteaza'], ['hsib-2026', '2026-01-07', 'Sfântul Ioan Botezătorul'],
+        ['hny-2027', '2027-01-01', 'Anul Nou'], ['hny2-2027', '2027-01-02', 'Anul Nou (Ziua 2)'],
+        ['hbob-2027', '2027-01-06', 'Boboteaza'], ['hsib-2027', '2027-01-07', 'Sfântul Ioan Botezătorul'],
+        ['hup-2027', '2027-01-24', 'Unirea Principatelor Române'], ['hvm-2027', '2027-04-30', 'Vinerea Mare'],
+        ['hlm-2027', '2027-05-01', 'Ziua Muncii'], ['hp1-2027', '2027-05-02', 'Paște Ortodox'],
+        ['hp2-2027', '2027-05-03', 'A doua zi de Paște'], ['hzc-2027', '2027-06-01', 'Ziua Copilului'],
+        ['hr1-2027', '2027-06-20', 'Rusalii'], ['hr2-2027', '2027-06-21', 'A doua zi de Rusalii'],
+        ['hsm-2027', '2027-08-15', 'Adormirea Maicii Domnului'], ['hsa-2027', '2027-11-30', 'Sfântul Andrei'],
+        ['hzn-2027', '2027-12-01', 'Ziua Națională a României'], ['hc1-2027', '2027-12-25', 'Prima zi de Crăciun'],
+        ['hc2-2027', '2027-12-26', 'A doua zi de Crăciun']
+      ];
+      for (const [hid, hdate, hname] of officialHolidays) {
+        await pool.request().input('id', hid).input('date', hdate).input('name', hname)
+          .query('IF NOT EXISTS (SELECT 1 FROM holidays WHERE date = @date OR id = @id) INSERT INTO holidays (id, date, name) VALUES (@id, @date, @name)');
+      }
+      // schema migration complete
     })().catch(err => {
       schemaEnsuredPromise = null;
       console.error('[SCHEMA] Phase 1 migration failed:', err.message);
@@ -1379,10 +1397,16 @@ async function syncUsersWithBioeelAuth() {
             // Optional enrichment from centralized UserRoles
         }
         const departments = new Map();
+        const addDeptEntry = (compCode, deptName) => {
+            const cleanName = String(deptName || '').trim();
+            if (!cleanName || ['necunoscut', 'general'].includes(cleanName.toLowerCase())) return;
+            const k = `${compCode}::${cleanName.toLowerCase()}`;
+            if (!departments.has(k)) departments.set(k, { compCode, name: cleanName });
+        };
         for (const pd of posDepts) {
             const rawComp = String(pd.CompanyCode || 'main-entity').trim();
             const normComp = (rawComp === 'BIOEEL' || rawComp === 'main-entity') ? 'main-entity' : (rawComp === 'BIOEEL_PROD' || rawComp.toLowerCase().includes('manuf')) ? 'bioeel-manufacturing-srl-3190' : rawComp.toLowerCase().includes('pharma') ? 'pharmapark-3912' : rawComp;
-            if (pd.Name) departments.set(String(pd.Name).trim(), normComp);
+            if (pd.Name) addDeptEntry(normComp, pd.Name);
         }
 
         for (const emp of employees) {
@@ -1392,8 +1416,8 @@ async function syncUsersWithBioeelAuth() {
                 emp.CompanieCode = normCode;
                 const compLabel = emp.NumeCompanie || (emp.CompanieCode === 'BIOEEL' || emp.CompanieCode === 'main-entity' ? 'BIOEEL SRL' : emp.CompanieCode);
                 companies.set(emp.CompanieCode, compLabel);
-                if (emp.Departament) {
-                    departments.set(emp.Departament, emp.CompanieCode);
+                if (emp.Departament) { addDeptEntry(emp.CompanieCode, emp.Departament);
+                    // added above
                 }
             }
         }
@@ -1401,8 +1425,8 @@ async function syncUsersWithBioeelAuth() {
         // Batch-preload existing companies, departments, and users in 3 queries instead of 2-3 queries per employee (eliminates N+1)
         const [compRows, deptRows, userRows] = await Promise.all([
             pool.request().query('SELECT id FROM companies'),
-            pool.request().query('SELECT id, name FROM departments'),
-            pool.request().query('SELECT id, email, erp_id, source, employment_status, roles, main_schedule_id, alternative_schedule_ids FROM users')
+            pool.request().query('SELECT id, name, company_id FROM departments'),
+            pool.request().query('SELECT id, name, email, erp_id, company_id, source, employment_status, roles, main_schedule_id, alternative_schedule_ids, timekeeper_id FROM users')
         ]);
         const schedRows = await pool.request().query('SELECT id, name, start_time, end_time FROM work_schedules');
         const schedIdByInterval = new Map();
@@ -1410,14 +1434,17 @@ async function syncUsersWithBioeelAuth() {
             if (s.start_time && s.end_time) schedIdByInterval.set(`${String(s.start_time).slice(0,5)}-${String(s.end_time).slice(0,5)}`, s.id);
         }
         const existingCompanies = new Set(compRows.recordset.map(c => c.id));
-        const deptIdByName = new Map(deptRows.recordset.map(d => [d.name, d.id]));
+        const deptIdByCompAndName = new Map(deptRows.recordset.map(d => [`${d.company_id || ''}::${String(d.name || '').toLowerCase().trim()}`, d.id]));
+        const deptIdByName = new Map(deptRows.recordset.map(d => [String(d.name || '').toLowerCase().trim(), d.id]));
         const userById = new Map();
+        const userByName = new Map();
         const userByEmail = new Map();
         const userByErpId = new Map();
         for (const u of userRows.recordset) {
             if (u.id) userById.set(String(u.id), u);
             if (u.email) userByEmail.set(u.email.toLowerCase().trim(), u);
             if (u.erp_id) userByErpId.set(String(u.erp_id), u);
+            if (u.name) userByName.set(String(u.name).toLowerCase().trim(), u);
         }
 
         for (const [compCode, compName] of companies.entries()) {
@@ -1447,7 +1474,7 @@ async function syncUsersWithBioeelAuth() {
         }
 
         */
-        for (const [deptName, compCode] of departments.entries()) {
+        for (const [k, deptInfo] of departments.entries()) { const compCode = deptInfo.compCode; const deptName = deptInfo.name; if (!deptIdByCompAndName.has(k)) { const existingLegacyId = deptIdByName.get(deptName.toLowerCase()); const slug = deptName.toLowerCase().replace(/[^a-z0-9]/g, '-'); const compSlug = String(compCode || 'main').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8); const deptId = existingLegacyId ? `dep-${compSlug}-${slug}` : `dep-${slug}`; await pool.request().input('id', deptId).input('name', deptName).input('cid', compCode).query('IF NOT EXISTS (SELECT 1 FROM departments WHERE id = @id) INSERT INTO departments (id, name, company_id, manager_id, email_notifications) VALUES (@id, @name, @cid, NULL, 0)'); deptIdByCompAndName.set(k, deptId); if (!existingLegacyId) deptIdByName.set(deptName.toLowerCase(), deptId); } } if (false) for (const [deptName, compCode] of departments.entries()) {
             if (!deptIdByName.has(deptName)) {
                 const deptId = `dep-${deptName.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
                 await pool.request()
@@ -1460,14 +1487,18 @@ async function syncUsersWithBioeelAuth() {
         }
 
         for (const emp of employees) {
-            const email = emp.Email ? emp.Email.toLowerCase().trim() : null;
-            if (!email) continue;
+            const erpIdStr = String(emp.Marca || '').trim();
+            if (!erpIdStr) continue;
+            const rawEmail = emp.Email ? String(emp.Email).toLowerCase().trim() : '';
+            const email = rawEmail || `marca-${erpIdStr}@bioeel.local`;
+            // Allow employees without email (e.g. production workers using Marca + PIN)
 
-            const erpIdStr = String(emp.Marca);
-            const dbUser = userById.get(`u-${erpIdStr}`) || userByErpId.get(erpIdStr) || userByEmail.get(email) || null;
+            // erpIdStr resolved above
+            const dbUser = userById.get(`u-${erpIdStr}`) || userByErpId.get(erpIdStr) || (rawEmail ? userByEmail.get(rawEmail) : null) || null;
 
             const status = emp.EsteActiv ? 'ACTIVE' : 'TERMINATED';
-            const deptId = emp.Departament ? (deptIdByName.get(emp.Departament) || null) : null;
+            const deptKey = emp.Departament ? `${emp.CompanieCode || 'main-entity'}::${String(emp.Departament).trim().toLowerCase()}` : '';
+            const deptId = emp.Departament ? (deptIdByCompAndName.get(deptKey) || deptIdByName.get(String(emp.Departament).trim().toLowerCase()) || null) : null;
             
             const nameParts = emp.NumePrenume ? emp.NumePrenume.trim().split(' ') : [];
             const lastName = nameParts[0] || '';
@@ -1475,10 +1506,12 @@ async function syncUsersWithBioeelAuth() {
             const hireDate = emp.DataAngajare ? toISODate(emp.DataAngajare) : null;
             const jobFunction = emp.Functie ? String(emp.Functie).trim() : null;
             const existingRoles = (() => { try { return dbUser?.roles ? JSON.parse(dbUser.roles) : []; } catch { return []; } })();
-            const mergedRoleSet = new Set(['EMPLOYEE', ...existingRoles]);
+            // Recalculate operational roles cleanly from BioeelPOS / Navigator (keep ADMIN if explicitly assigned)
+            const mergedRoleSet = new Set(['EMPLOYEE']);
+            if (existingRoles.includes('ADMIN')) mergedRoleSet.add('ADMIN');
             const rawCentralRoles = [
                 ...(emp.RoluriPontaj ? String(emp.RoluriPontaj).split(/[,;|]/) : []),
-                ...(email && centralPosRolesByEmail.get(email) ? centralPosRolesByEmail.get(email) : [])
+                ...(rawEmail && centralPosRolesByEmail.get(rawEmail) ? centralPosRolesByEmail.get(rawEmail) : [])
             ];
             for (const rawRole of rawCentralRoles) {
                 const norm = String(rawRole || '').trim().toUpperCase();
@@ -1495,12 +1528,13 @@ async function syncUsersWithBioeelAuth() {
                 const matches = [...String(emp.ProgramLucru).matchAll(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/g)];
                 for (const m of matches) {
                     const st = m[1].padStart(5, '0');
-                    const et = m[2].padStart(5, '0');
+                    const rawEt = m[2].padStart(5, '0');
+                    const et = rawEt === '24:00' ? '00:00' : rawEt;
                     const key = `${st}-${et}`;
                     let sid = schedIdByInterval.get(key);
                     if (!sid) {
                         sid = `sch-${st.replace(':', '')}-${et.replace(':', '')}`;
-                        const crosses = (et < st || et === '24:00' || et === '00:00') ? 1 : 0;
+                        const crosses = (et <= st || rawEt === '24:00' || et === '00:00') ? 1 : 0;
                         await pool.request().input('id', sid).input('name', `Program ${st} - ${et}`).input('st', st).input('et', et).input('cm', crosses)
                             .query("IF NOT EXISTS (SELECT 1 FROM work_schedules WHERE id = @id) INSERT INTO work_schedules (id, name, start_time, end_time, crosses_midnight, source) VALUES (@id, @name, @st, @et, @cm, 'ERP')");
                         schedIdByInterval.set(key, sid);
@@ -1540,6 +1574,7 @@ async function syncUsersWithBioeelAuth() {
                 userById.set(String(dbUser.id), updatedUserObj);
                 userByEmail.set(email, updatedUserObj);
                 userByErpId.set(erpIdStr, updatedUserObj);
+                if (emp.NumePrenume) userByName.set(String(emp.NumePrenume).toLowerCase().trim(), updatedUserObj);
             } else if (false) {
                 await pool.request().query(`SELECT 1`);
             } else if (false) {
@@ -1559,7 +1594,7 @@ async function syncUsersWithBioeelAuth() {
                     .input('email', email)
                     .input('cid', emp.CompanieCode || null)
                     .input('did', deptId)
-                    .input('auth', 'PIN')
+                    .input('auth', (rawEmail && (rawEmail.endsWith('@bioeel.ro') || rawEmail.endsWith('@techgroup.ro'))) ? 'MICROSOFT' : 'PIN')
                     .input('roles', mergedRolesJson)
                     .input('status', status)
                     .input('firstName', firstName)
@@ -1582,6 +1617,7 @@ async function syncUsersWithBioeelAuth() {
                 userById.set(newId, insertedUser);
                 userByEmail.set(email, insertedUser);
                 userByErpId.set(erpIdStr, insertedUser);
+                if (emp.NumePrenume) userByName.set(String(emp.NumePrenume).toLowerCase().trim(), insertedUser);
                 if (false) {
                 /*
                 const defaultRoles = JSON.stringify(['EMPLOYEE']);
@@ -1592,7 +1628,7 @@ async function syncUsersWithBioeelAuth() {
                     .input('email', email)
                     .input('cid', emp.CompanieCode || null)
                     .input('did', deptId)
-                    .input('auth', 'PIN')
+                    .input('auth', (rawEmail && (rawEmail.endsWith('@bioeel.ro') || rawEmail.endsWith('@techgroup.ro'))) ? 'MICROSOFT' : 'PIN')
                     .input('roles', defaultRoles)
                     .input('status', status)
                     .input('firstName', firstName)
@@ -1614,6 +1650,7 @@ async function syncUsersWithBioeelAuth() {
                 userById.set(String(dbUser.id), updatedUserObj);
                 userByEmail.set(email, updatedUserObj);
                 userByErpId.set(erpIdStr, updatedUserObj);
+                if (emp.NumePrenume) userByName.set(String(emp.NumePrenume).toLowerCase().trim(), updatedUserObj);
             } else if (false) {
                 await pool.request().query(`SELECT 1`);
             } else if (false) {
@@ -1640,21 +1677,37 @@ async function syncUsersWithBioeelAuth() {
             }
         }
 
-        // Link department manager_id from BioeelPOS Departments.ResponsibleEmail & remove orphan u-M365_ duplicates
+        // Second pass: resolve timekeeper_id across all employees (using PontatorErpId + PontatorName fallback)
+        for (const emp of employees) {
+            const erpIdStr = String(emp.Marca || '').trim();
+            if (!erpIdStr || (!emp.PontatorErpId && !emp.PontatorName)) continue;
+            const u = userById.get(`u-${erpIdStr}`) || userByErpId.get(erpIdStr);
+            if (!u) continue;
+            const pontErp = emp.PontatorErpId ? String(emp.PontatorErpId).trim() : '';
+            const pontName = emp.PontatorName ? String(emp.PontatorName).toLowerCase().trim() : '';
+            const tkUser = (pontErp ? (userByErpId.get(pontErp) || userById.get(`u-${pontErp}`)) : null) || (pontName ? userByName.get(pontName) : null);
+            if (tkUser && tkUser.id !== u.id && tkUser.id !== u.timekeeper_id) {
+                await pool.request().input('id', u.id).input('tkId', tkUser.id).query('UPDATE users SET timekeeper_id = @tkId WHERE id = @id');
+            }
+        }
+        // Link department manager_id from BioeelPOS Departments.ResponsibleEmail (company-scoped) & remove orphan u-M365_ duplicates
         for (const pd of posDepts) {
             const respEmail = pd.ResponsibleEmail ? String(pd.ResponsibleEmail).toLowerCase().trim() : '';
             const mgrUser = respEmail ? userByEmail.get(respEmail) : null;
+            const rawPdComp = String(pd.CompanyCode || 'main-entity').trim();
+            const normPdComp = (rawPdComp === 'BIOEEL' || rawPdComp === 'main-entity') ? 'main-entity' : (rawPdComp === 'BIOEEL_PROD' || rawPdComp.toLowerCase().includes('manuf')) ? 'bioeel-manufacturing-srl-3190' : rawPdComp.toLowerCase().includes('pharma') ? 'pharmapark-3912' : rawPdComp;
             if (mgrUser && (pd.Name || pd.Code)) {
                 await pool.request()
                     .input('mid', mgrUser.id)
                     .input('dname', String(pd.Name || pd.Code).trim())
                     .input('dcode', String(pd.Code || pd.Name).trim())
+                    .input('cid', normPdComp)
                     .query(`
                         UPDATE departments
                         SET manager_id = @mid, email_notifications = 1
-                        WHERE LOWER(LTRIM(RTRIM(name))) IN (LOWER(@dname), LOWER(@dcode))
-                           OR LOWER(LTRIM(RTRIM(name))) LIKE LOWER(@dcode) + '%'
-                           OR LOWER(@dname) LIKE LOWER(LTRIM(RTRIM(name))) + '%'
+                        WHERE (company_id = @cid OR company_id IS NULL) AND (LOWER(LTRIM(RTRIM(name))) IN (LOWER(@dname), LOWER(@dcode)) OR LOWER(LTRIM(RTRIM(name))) LIKE LOWER(@dcode) + ' (%')
+                        -- company-scoped match above
+                        -- end company-scoped match
                     `);
             }
         }
