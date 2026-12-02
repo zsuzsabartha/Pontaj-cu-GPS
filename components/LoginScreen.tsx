@@ -5,6 +5,7 @@ import { useMsal } from "@azure/msal-react";
 import { loginRequest } from "../authConfig";
 import { SQLService } from '../services/sqlService';
 import { showToast } from '../utils/toast';
+import BioeelLogo from './BioeelLogo';
 
 // Demo shortcuts (quick role login, simulated SSO, demo PIN hints) exist only in local development builds.
 const DEMO_MODE = import.meta.env.DEV;
@@ -229,18 +230,16 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ users, companies, onLogin, on
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950 p-4 relative overflow-hidden transition-colors duration-500">
+        <div className="min-h-screen flex items-center justify-center bg-[#f8fafc] dark:bg-black p-4 relative overflow-hidden transition-colors duration-300">
             {/* Background Decoration */}
             <div className="absolute top-0 left-0 w-full h-1/2 bg-emerald-600 dark:bg-emerald-900/50 transform -skew-y-6 origin-top-left z-0 transition-colors"></div>
             <div className="absolute bottom-0 right-0 w-64 h-64 bg-emerald-100 dark:bg-emerald-900/20 rounded-full blur-3xl opacity-50 z-0"></div>
 
-            <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md p-8 relative z-10 border border-gray-100 dark:border-gray-800 transition-all">
+            <div className="bg-white dark:bg-black rounded-2xl shadow-2xl w-full max-w-md p-8 relative z-10 border border-slate-200 dark:border-slate-800 transition-all">
 
                 <div className="text-center mb-8 flex flex-col items-center">
-                    <div className="flex items-end justify-center gap-1 mb-4">
-                        <img src="https://bioeel.ro/wp-content/themes/bioeel/images/logo.png" alt="Bioeel Logo" className="h-16 object-contain" onError={(e) => { e.currentTarget.style.display='none'; e.currentTarget.nextElementSibling?.classList.remove('hidden'); }} />
-                        <span className="hidden font-black text-5xl text-emerald-600 dark:text-emerald-500">Bioeel</span>
-                        <span className="font-bold text-lg tracking-tight text-emerald-600 dark:text-emerald-500">grup</span>
+                    <div className="flex items-center justify-center mb-4">
+                        <BioeelLogo className="h-14" />
                     </div>
                     <p className="text-gray-500 dark:text-gray-400 text-sm">Portal Angajați & Management</p>
                 </div>

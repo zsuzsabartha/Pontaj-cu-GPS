@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { LogOut, RefreshCw, Sun, Moon, Download, Monitor, Smartphone, Palmtree, PlusCircle, Bell, ShieldAlert, Mail, X } from 'lucide-react';
 import ClockWidget from './ClockWidget';
+import BioeelLogo from './BioeelLogo';
 import { User, Office, BreakConfig, Holiday, LeaveRequest, LeaveStatus, ShiftStatus, Coordinates, Notification, DailySchedule, WorkSchedule } from '../types';
 import { formatDateRO, countWorkingDays, toLocalDateISO } from '../utils/date';
 
@@ -117,7 +118,7 @@ const MobileClockScreen: React.FC<MobileClockScreenProps> = ({
     };
 
     return (
-        <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950 text-gray-800 dark:text-gray-200 font-sans select-none transition-colors duration-300">
+        <div className="min-h-screen flex flex-col bg-[#f8fafc] dark:bg-black text-slate-900 dark:text-slate-400 font-sans select-none transition-colors duration-300">
             {isGlobalLoading && (
                 <div className="fixed inset-0 bg-white/70 dark:bg-black/70 z-[60] flex items-center justify-center backdrop-blur-[1px]">
                     <div className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-xl flex items-center gap-3 border border-gray-100 dark:border-gray-700">
@@ -128,15 +129,13 @@ const MobileClockScreen: React.FC<MobileClockScreenProps> = ({
             )}
 
             {/* Compact Android App Top Bar */}
-            <header className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-3 flex items-center justify-between shadow-xs sticky top-0 z-30">
+            <header className="bg-white dark:bg-black border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between shadow-xs sticky top-0 z-30 transition-colors duration-300">
                 <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white font-black text-sm shrink-0 shadow-xs">
-                        <Smartphone size={16} />
-                    </div>
+                    <BioeelLogo className="h-7 shrink-0" />
                     <div className="flex flex-col min-w-0">
                         <div className="flex items-center gap-1.5">
-                            <span className="font-black text-sm tracking-tight text-slate-800 dark:text-white truncate">
-                                Bioeel Pontaj
+                            <span className="font-black text-sm tracking-tight text-slate-900 dark:text-white truncate">
+                                Pontaj Smart
                             </span>
                             <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400">
                                 Mobil

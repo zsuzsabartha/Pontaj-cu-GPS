@@ -8,7 +8,14 @@
 
 body {
   font-family: 'Inter', sans-serif;
-  background-color: #f3f4f6;
+  background-color: #f8fafc;
+  color: #1e293b;
+  transition: background-color 0.3s, color 0.3s;
+}
+
+.dark body {
+  background-color: #000000;
+  color: #94a3b8;
 }
 
 /* Custom scrollbar for better aesthetics */

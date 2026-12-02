@@ -1,6 +1,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import ToastContainer from './components/ToastContainer';
+import BioeelLogo from './components/BioeelLogo';
 import MobileClockScreen from './components/MobileClockScreen';
 import { showToast } from './utils/toast';
 import {
@@ -444,7 +445,7 @@ export default function App() {
     }
 
     return (
-        <div className="min-h-screen flex flex-col md:flex-row bg-gray-50 dark:bg-gray-950 text-gray-800 dark:text-gray-200 font-sans relative transition-colors duration-300">
+        <div className="min-h-screen flex flex-col md:flex-row bg-[#f8fafc] dark:bg-black text-slate-900 dark:text-slate-400 font-sans relative transition-colors duration-300">
             {/* GLOBAL LOADING OVERLAY */}
             {isGlobalLoading && (
                 <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[70] pointer-events-none animate-in fade-in">
@@ -455,12 +456,13 @@ export default function App() {
                 </div>
             )}
 
-            <aside className={`fixed inset-y-0 left-0 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 z-30 transform transition-transform md:translate-x-0 w-64 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+            <aside className={`fixed inset-y-0 left-0 bg-white dark:bg-black border-r border-slate-200 dark:border-slate-800 z-30 transform transition-all duration-300 md:translate-x-0 w-64 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
                 <div className="p-6 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                        <img src="https://bioeel.ro/wp-content/themes/bioeel/images/logo.png" alt="Bioeel" className="h-6 object-contain" onError={(e) => { e.currentTarget.style.display='none'; e.currentTarget.nextElementSibling?.classList.remove('hidden'); }} />
+                        <BioeelLogo className="h-7" />
+                        {false && ( <img src="https://bioeel.ro/wp-content/themes/bioeel/images/logo.png" alt="Bioeel" className="h-6 object-contain" onError={(e) => { e.currentTarget.style.display='none'; e.currentTarget.nextElementSibling?.classList.remove('hidden'); }} /> )}
                         <span className="hidden font-black text-xl tracking-tight text-emerald-600 dark:text-emerald-500">Bioeel</span>
-                        <span className="font-bold text-sm tracking-tight text-emerald-600 dark:text-emerald-500 -mb-0.5">grup</span>
+                        <span className="font-bold text-xs tracking-wide text-emerald-600 dark:text-emerald-400 uppercase -mb-0.5">Pontaj</span>
                     </div>
                     <button onClick={() => setIsSidebarOpen(false)} className="md:hidden text-gray-500 dark:text-gray-400"><X size={20} /></button>
                 </div>
