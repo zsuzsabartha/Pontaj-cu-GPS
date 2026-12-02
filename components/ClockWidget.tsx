@@ -207,6 +207,7 @@ const ClockWidget: React.FC<ClockWidgetProps> = ({
                 const nowLocal = new Date();
                 const nowMin = nowLocal.getHours() * 60 + nowLocal.getMinutes();
                 let withinScheduleWindow = true;
+                let withinClockOutWindow = true;
                 if (todaySchedule && !todaySchedule.crossesMidnight && todaySchedule.startTime && todaySchedule.endTime) {
                     const [sh, sm] = todaySchedule.startTime.split(':').map(Number);
                     const [eh, em] = todaySchedule.endTime.split(':').map(Number);
@@ -215,6 +216,7 @@ const ClockWidget: React.FC<ClockWidgetProps> = ({
                         const endMin = eh * 60 + (em || 0);
                         if (endMin > startMin) {
                             withinScheduleWindow = nowMin >= Math.max(0, startMin - 60) && nowMin <= endMin;
+                            withinClockOutWindow = nowMin >= Math.max(0, endMin - 30);
                         }
                     }
                 }
@@ -224,7 +226,7 @@ const ClockWidget: React.FC<ClockWidgetProps> = ({
                     } else if (!insideRadius) {
                         setAutoCountdown(prev => prev?.type === 'IN' ? null : prev);
                     }
-                } else if (currentStatus === ShiftStatus.WORKING && shiftStartTime) {
+                } else if (currentStatus === ShiftStatus.WORKING && shiftStartTime && withinClockOutWindow) {
                     if (outsideWithBuffer && autoDismissedRef.current.outShiftStart !== shiftStartTime) {
                         autoDismissedRef.current.outsideCount += 1;
                         if (autoDismissedRef.current.outsideCount >= 3) {
