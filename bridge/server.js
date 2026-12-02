@@ -799,7 +799,6 @@ const autoCloseForgottenShifts = async (pool) => {
 const handleGetTimesheets = asyncHandler(async (req, res) => {
     const pool = await connectDB();
     await autoCloseForgottenShifts(pool);
-    const pool = await connectDB();
     const from = typeof req.query.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from) ? req.query.from : null;
     const to = typeof req.query.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to) ? req.query.to : null;
     const filterUserId = typeof req.query.userId === 'string' && req.query.userId ? req.query.userId : null;
