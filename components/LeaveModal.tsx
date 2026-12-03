@@ -6,16 +6,32 @@ import { checkComplianceAI } from '../services/geminiService';
 import { isDateInLockedPeriod } from '../constants';
 import { countWorkingDays } from '../utils/date';
 
+import { SQLService } from '../services/sqlService';
+
+interface CoBalanceInfo {
+  year: number;
+  source: 'NAVIGATOR' | 'LOCAL';
+  totalAnual: number;
+  ramasAnTrecut: number;
+  efectuatNavigator: number;
+  rezervatPontaj: number;
+  rezervatCor?: number;
+  disponibilCor?: number;
+  disponibil: number;
+  lockedDate: string | null;
+}
+
 interface LeaveModalProps {
   isOpen: boolean;
   onClose: () => void;
+  userId?: string;
   leaveConfigs: LeaveConfig[];
   holidays?: Holiday[];
   lockedDate: string; // Dynamic locked date
   onSubmit: (req: Omit<LeaveRequest, 'id' | 'status' | 'userId'>) => void;
 }
 
-const LeaveModal: React.FC<LeaveModalProps> = ({ isOpen, onClose, leaveConfigs, holidays = [], lockedDate, onSubmit }) => {
+const LeaveModal: React.FC<LeaveModalProps> = ({ isOpen, onClose, userId, leaveConfigs, holidays = [], lockedDate, onSubmit }) => {
   const [typeId, setTypeId] = useState<string>(leaveConfigs[0]?.id || '');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -23,7 +39,30 @@ const LeaveModal: React.FC<LeaveModalProps> = ({ isOpen, onClose, leaveConfigs, 
   const [endTime, setEndTime] = useState('11:00');
   const selectedCfg = leaveConfigs.find(lc => lc.id === typeId) || leaveConfigs[0];
   const isHourlyInvoire = Boolean(selectedCfg && (/[iî]nvoire|bilet de voie/i.test(selectedCfg.name) || selectedCfg.code === 'INV'));
+  const isCorLeave = Boolean(selectedCfg && String(selectedCfg.code || '').toUpperCase() === 'COR');
+  const isCoLeave = Boolean(selectedCfg && (isCorLeave || String(selectedCfg.code || '').toUpperCase() === 'CO' || /odihn/i.test(selectedCfg.name || '')));
+  const targetYear = startDate ? (Number(startDate.slice(0, 4)) || new Date().getFullYear()) : new Date().getFullYear();
   const [reason, setReason] = useState('');
+  const [coBalance, setCoBalance] = useState<CoBalanceInfo | null>(null);
+  const [isLoadingCo, setIsLoadingCo] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !userId || !isCoLeave) {
+      setCoBalance(null);
+      return;
+    }
+    let cancelled = false;
+    setIsLoadingCo(true);
+    SQLService.getCoBalance(userId, targetYear)
+      .then(data => { if (!cancelled) setCoBalance(data); })
+      .catch(() => { if (!cancelled) setCoBalance(null); })
+      .finally(() => { if (!cancelled) setIsLoadingCo(false); });
+    return () => { cancelled = true; };
+  }, [isOpen, userId, isCoLeave, targetYear]);
+
+  const requestedWorkingDays = (!isHourlyInvoire && startDate && endDate) ? countWorkingDays(startDate, endDate, holidays) : 0;
+  const activeAvailableDays = coBalance ? (isCorLeave ? (coBalance.disponibilCor ?? 0) : coBalance.disponibil) : 0;
+  const isOverCoLimit = Boolean(isCoLeave && coBalance && requestedWorkingDays > activeAvailableDays);
   const [validationMsg, setValidationMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -58,6 +97,14 @@ const LeaveModal: React.FC<LeaveModalProps> = ({ isOpen, onClose, leaveConfigs, 
     }
     if (countWorkingDays(startDate, isHourlyInvoire ? startDate : endDate, holidays) <= 0) {
       setValidationMsg("Intervalul selectat conține 0 zile lucrătoare (doar weekend sau sărbători legale).");
+      return;
+    }
+    if (isOverCoLimit && coBalance) {
+      setValidationMsg(
+        isCorLeave
+          ? `Disponibil COR (zile restante) insuficient pentru anul ${targetYear}: aveți ${activeAvailableDays} zile COR disponibile și solicitați ${requestedWorkingDays} zile.`
+          : `Disponibil CO insuficient pentru anul ${targetYear}: aveți ${activeAvailableDays} zile disponibile și solicitați ${requestedWorkingDays} zile.`
+      );
       return;
     }
     if (!selectedConfig) return;
@@ -101,6 +148,35 @@ const LeaveModal: React.FC<LeaveModalProps> = ({ isOpen, onClose, leaveConfigs, 
                 <option key={cfg.id} value={cfg.id}>{cfg.name} ({cfg.code})</option>
               ))}
             </select>
+            {isCoLeave && (
+              <div className={`mt-2 p-2.5 rounded-lg border text-xs ${isOverCoLimit ? 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300' : 'bg-slate-50 dark:bg-gray-800/70 border-slate-200 dark:border-gray-700 text-slate-700 dark:text-slate-300'}`}>
+                {isLoadingCo ? (
+                  <span>Se verifică disponibilul CO pentru {targetYear} în Navigator...</span>
+                ) : coBalance ? (
+                  <div className="space-y-0.5">
+                    <div className="flex items-center justify-between font-bold">
+                      <span>{isCorLeave ? `Disponibil COR ${coBalance.year}` : `Disponibil CO ${coBalance.year}`} ({coBalance.source === 'NAVIGATOR' ? 'Navigator' : 'Local'}):</span>
+                      <span className={activeAvailableDays <= 0 || isOverCoLimit ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                        {activeAvailableDays} zile
+                      </span>
+                    </div>
+                    <div className="text-[11px] opacity-80">
+                      Cuvenite an: {coBalance.totalAnual}
+                      {` • COR (restant): ${coBalance.disponibilCor ?? coBalance.ramasAnTrecut}`}
+                      {` • Efectuate: ${coBalance.efectuatNavigator}`}
+                      {coBalance.rezervatPontaj > 0 ? ` • Rezervate: ${coBalance.rezervatPontaj}` : ''}
+                    </div>
+                    {isOverCoLimit && (
+                      <div className="font-bold text-red-600 dark:text-red-400 pt-0.5">
+                        Solicitați {requestedWorkingDays} zile, dar aveți doar {activeAvailableDays} zile {isCorLeave ? 'COR ' : ''}disponibile în {coBalance.year}.
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <span className="opacity-75">Disponibil CO {targetYear}: indisponibil momentan</span>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -193,7 +269,7 @@ const LeaveModal: React.FC<LeaveModalProps> = ({ isOpen, onClose, leaveConfigs, 
           <div className="pt-2">
             <button
               type="submit"
-              disabled={isDateInLockedPeriod(startDate, lockedDate)}
+              disabled={isDateInLockedPeriod(startDate, lockedDate) || isOverCoLimit}
               className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-xl transition-all shadow-lg shadow-emerald-200 dark:shadow-emerald-900/20 disabled:opacity-50 disabled:grayscale"
             >
               Trimite Cererea

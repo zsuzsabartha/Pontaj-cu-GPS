@@ -86,6 +86,11 @@ const ensurePhase1Schema = () => {
         IF COL_LENGTH('timesheets', 'end_device') IS NULL
           ALTER TABLE timesheets ADD end_device NVARCHAR(20) NULL;
 
+        IF OBJECT_ID('leave_configs', 'U') IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM leave_configs WHERE UPPER(code) = 'COR')
+          INSERT INTO leave_configs (id, name, code, requires_approval)
+          VALUES ('lc_cor', N'Concediu Odihnă Restant', 'COR', 1);
+
         IF COL_LENGTH('breaks', 'start_lat') IS NULL
           ALTER TABLE breaks ADD start_lat DECIMAL(10,8) NULL;
         IF COL_LENGTH('breaks', 'start_long') IS NULL
@@ -1095,6 +1100,124 @@ app.delete('/api/v1/timesheets/:id', asyncHandler(async (req, res) => {
 }));
 
 // LEAVES
+const countWorkingDaysServer = (startDateStr, endDateStr, holidaySet) => {
+    if (!startDateStr || !endDateStr || endDateStr < startDateStr) return 0;
+    const [sy, sm, sd] = String(startDateStr).slice(0, 10).split('-').map(Number);
+    const [ey, em, ed] = String(endDateStr).slice(0, 10).split('-').map(Number);
+    const cur = new Date(sy, (sm || 1) - 1, sd || 1);
+    const end = new Date(ey, (em || 1) - 1, ed || 1);
+    let count = 0;
+    while (cur <= end) {
+        const dow = cur.getDay();
+        const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+        if (dow !== 0 && dow !== 6 && !holidaySet.has(iso)) count++;
+        cur.setDate(cur.getDate() + 1);
+    }
+    return count;
+};
+
+async function computeCoBalanceForUser(pool, targetUser, year) {
+    const y = Number(year) || new Date().getFullYear();
+    const yearStart = `${y}-01-01`;
+    const yearEnd = `${y}-12-31`;
+
+    const [holRes, setRes, leavesRes] = await Promise.all([
+        pool.request().input('ys', yearStart).input('ye', yearEnd).query('SELECT date FROM holidays WHERE date BETWEEN @ys AND @ye'),
+        pool.request().query("SELECT setting_value FROM app_settings WHERE setting_key = 'lockedDate'"),
+        pool.request().input('uid', targetUser.id).input('ys', yearStart).input('ye', yearEnd).query(`
+            SELECT l.id, l.start_date, l.end_date, l.status, lc.code, lc.name
+            FROM leave_requests l
+            LEFT JOIN leave_configs lc ON lc.id = l.type_id
+            WHERE l.user_id = @uid
+              AND l.status IN ('Pending', 'Approved')
+              AND l.start_date <= @ye AND l.end_date >= @ys
+              AND (UPPER(ISNULL(lc.code, '')) IN ('CO', 'COR') OR LOWER(ISNULL(lc.name, '')) LIKE '%odihn%')
+        `)
+    ]);
+
+    const holidaySet = new Set(holRes.recordset.map(h => toISODate(h.date)));
+    const lockedDate = setRes.recordset[0]?.setting_value || null;
+
+    let navData = null;
+    if (targetUser.erpId) {
+        try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 8000);
+            const url = `${AUTH_API_BASE}/pontaj-co-balance?erpId=${encodeURIComponent(targetUser.erpId)}&companyCode=${encodeURIComponent(targetUser.companyId || 'main-entity')}&year=${y}`;
+            const resp = await fetch(url, { signal: ctrl.signal });
+            clearTimeout(timer);
+            if (resp.ok) {
+                const json = await resp.json();
+                if (json?.found) navData = json;
+            }
+        } catch (err) {
+            console.warn('[CO-BALANCE] Navigator fallback to local:', err.message);
+        }
+    }
+
+    let rezervatCo = 0;
+    let rezervatCor = 0;
+    for (const lr of leavesRes.recordset) {
+        const s = toISODate(lr.start_date) < yearStart ? yearStart : toISODate(lr.start_date);
+        const e = toISODate(lr.end_date) > yearEnd ? yearEnd : toISODate(lr.end_date);
+        const days = countWorkingDaysServer(s, e, holidaySet);
+        const isCor = String(lr.code || '').toUpperCase() === 'COR';
+        if (navData) {
+            const isAlreadyInClosedPayroll = lr.status === 'Approved' && lockedDate && s <= lockedDate;
+            if (!isAlreadyInClosedPayroll) {
+                if (isCor) rezervatCor += days;
+                else rezervatCo += days;
+            }
+        } else {
+            if (isCor) rezervatCor += days;
+            else rezervatCo += days;
+        }
+    }
+    const rezervatPontaj = rezervatCo + rezervatCor;
+
+    if (navData) {
+        const ramasAnTrecut = navData.zileRamasAnTrecut || 0;
+        return {
+            year: y,
+            source: 'NAVIGATOR',
+            totalAnual: navData.zileCuveniteAn || 0,
+            ramasAnTrecut,
+            efectuatNavigator: navData.zileEfectuateNav || 0,
+            rezervatPontaj,
+            rezervatCor,
+            disponibilCor: Math.max(0, ramasAnTrecut - rezervatCor),
+            disponibil: (navData.zileDisponibileNav || 0) - rezervatPontaj,
+            lockedDate
+        };
+    }
+
+    const totalAnual = Number(targetUser.totalLeaveDays) || 21;
+    return {
+        year: y,
+        source: 'LOCAL',
+        totalAnual,
+        ramasAnTrecut: 0,
+        efectuatNavigator: 0,
+        rezervatPontaj,
+        rezervatCor,
+        disponibilCor: 0,
+        disponibil: totalAnual - rezervatPontaj,
+        lockedDate
+    };
+}
+
+app.get('/api/v1/leaves/co-balance', asyncHandler(async (req, res) => {
+    const targetUserId = String(req.query.userId || req.user?.id || '').trim();
+    const year = parseInt(String(req.query.year || new Date().getFullYear()), 10) || new Date().getFullYear();
+    if (!targetUserId) return res.status(400).json({ error: 'userId lipsă' });
+    const directory = await loadUserDirectory();
+    const targetUser = directory.get(targetUserId);
+    if (!targetUser) return res.status(404).json({ error: 'Utilizator inexistent' });
+    if (req.user && forbid(req, res, canSeeUser(req.user, targetUser), `cannot view CO balance for ${targetUserId}`)) return;
+    const balance = await computeCoBalanceForUser(await connectDB(), targetUser, year);
+    res.json(balance);
+}));
+
 app.get('/api/v1/seed/leaves', asyncHandler(async (req, res) => {
     const pool = await connectDB();
     const result = await pool.request().query(`
@@ -1128,6 +1251,31 @@ app.post('/api/v1/seed/leaves', asyncHandler(async (req, res) => {
                 ? checkOwnLeave(existing, l)
                 : `cannot write leave ${l.id} of user ${l.userId}`;
             if (reason && deny(req, res, 403, reason)) return;
+        }
+        if (!existing && l.status !== 'Cancelled' && l.status !== 'Rejected') {
+            const lcRes = await pool.request().input('tid', l.typeId).query('SELECT code, name FROM leave_configs WHERE id = @tid');
+            const lc = lcRes.recordset[0];
+            const codeUpper = String(lc?.code || '').toUpperCase();
+            const isCor = codeUpper === 'COR';
+            const isCo = isCor || codeUpper === 'CO' || /odihn/i.test(String(lc?.name || ''));
+            if (isCo) {
+                const startYear = Number(String(l.startDate).slice(0, 4)) || new Date().getFullYear();
+                const targetUser = directory.get(l.userId) || { id: l.userId, totalLeaveDays: 21 };
+                const bal = await computeCoBalanceForUser(pool, targetUser, startYear);
+                const holRes = await pool.request().input('ys', `${startYear}-01-01`).input('ye', `${startYear}-12-31`).query('SELECT date FROM holidays WHERE date BETWEEN @ys AND @ye');
+                const holSet = new Set(holRes.recordset.map(h => toISODate(h.date)));
+                const sInYear = l.startDate < `${startYear}-01-01` ? `${startYear}-01-01` : l.startDate;
+                const eInYear = l.endDate > `${startYear}-12-31` ? `${startYear}-12-31` : l.endDate;
+                const reqDays = countWorkingDaysServer(sInYear, eInYear, holSet);
+                const maxAllowed = isCor ? bal.disponibilCor : bal.disponibil;
+                if (reqDays > maxAllowed) {
+                    return res.status(400).json({
+                        error: isCor
+                            ? `Disponibil COR (zile restante) insuficient pentru anul ${startYear}: aveți ${bal.disponibilCor} zile COR disponibile și solicitați ${reqDays} zile.`
+                            : `Disponibil CO insuficient pentru anul ${startYear}: aveți ${bal.disponibil} zile disponibile și solicitați ${reqDays} zile.`
+                    });
+                }
+            }
         }
     }
     await handleConfigSync('leave_requests', items, (l) => ({
@@ -1733,6 +1881,24 @@ async function syncUsersWithBioeelAuth() {
               AND NOT EXISTS (SELECT 1 FROM timesheets t WHERE t.user_id = u_dup.id)
               AND NOT EXISTS (SELECT 1 FROM leave_requests l WHERE l.user_id = u_dup.id)
         `);
+        try {
+            const lpRes = await fetch(`${AUTH_API_BASE}/pontaj-locked-period`);
+            if (lpRes.ok) {
+                const lp = await lpRes.json();
+                const navLocked = lp?.lastClosed?.lockedDate;
+                if (navLocked) {
+                    await pool.request().input('k', 'lockedDate').input('v', navLocked).query(`
+                        IF EXISTS (SELECT 1 FROM app_settings WHERE setting_key = @k)
+                            UPDATE app_settings SET setting_value = @v WHERE setting_key = @k
+                        ELSE
+                            INSERT INTO app_settings (setting_key, setting_value) VALUES (@k, @v)
+                    `);
+                    console.log(`[SYNC] Updated lockedDate from Navigator: ${navLocked}`);
+                }
+            }
+        } catch (lpErr) {
+            console.warn('[SYNC] Could not sync lockedDate from Navigator:', lpErr.message);
+        }
         console.log("Users sync completed successfully.");
         return { success: true, count: employees.length };
     } catch (e) {

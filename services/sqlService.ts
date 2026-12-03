@@ -129,4 +129,16 @@ export const SQLService = {
         post('/auth/microsoft-device/poll', { deviceCode }),
     me: (): Promise<{ success: boolean; user: User }> => get('/auth/me'),
     logout: () => post('/auth/logout', {}),
+    getCoBalance: (userId: string, year: number): Promise<{
+        year: number;
+        source: 'NAVIGATOR' | 'LOCAL';
+        totalAnual: number;
+        ramasAnTrecut: number;
+        efectuatNavigator: number;
+        rezervatPontaj: number;
+        rezervatCor?: number;
+        disponibilCor?: number;
+        disponibil: number;
+        lockedDate: string | null;
+    }> => get(`/leaves/co-balance?userId=${encodeURIComponent(userId)}&year=${year}`),
 };

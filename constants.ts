@@ -44,6 +44,7 @@ export const INITIAL_BREAK_CONFIGS: BreakConfig[] = [
 
 export const INITIAL_LEAVE_CONFIGS: LeaveConfig[] = [
     { id: 'lc1', name: 'Concediu Odihnă', code: 'CO', requiresApproval: true },
+    { id: 'lc_cor', name: 'Concediu Odihnă Restant', code: 'COR', requiresApproval: true },
     { id: 'lc2', name: 'Concediu Medical', code: 'CM', requiresApproval: true },
     { id: 'lc3', name: 'Delegație (Cu Tichet)', code: 'DEL-T', requiresApproval: true },
     { id: 'lc4', name: 'Delegație (Fără Tichet)', code: 'DEL-F', requiresApproval: true },
