@@ -141,4 +141,14 @@ export const SQLService = {
         disponibil: number;
         lockedDate: string | null;
     }> => get(`/leaves/co-balance?userId=${encodeURIComponent(userId)}&year=${year}`),
+    getMobileVersion: (): Promise<{
+        platform: string;
+        versionCode: number;
+        versionName: string;
+        apkUrl: string;
+        apkAvailable: boolean;
+        sizeBytes: number;
+        sha256?: string;
+        releaseNotes?: string;
+    }> => get('/app/mobile-version'),
 };

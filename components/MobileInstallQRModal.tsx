@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Printer, Copy, Check, Smartphone, ShieldCheck, QrCode } from 'lucide-react';
+import { X, Printer, Copy, Check, Smartphone, ShieldCheck, QrCode, Download } from 'lucide-react';
 import { generateQRMatrix } from '../utils/qr';
 import { showToast } from '../utils/toast';
 import { SQLService } from '../services/sqlService';
@@ -20,9 +20,13 @@ const MobileInstallQRModal: React.FC<MobileInstallQRModalProps> = ({ isOpen, onC
         return localStorage.getItem('pontaj_mobile_qr_url') || DEFAULT_MOBILE_URL;
     });
     const [copied, setCopied] = useState(false);
+    const [apkInfo, setApkInfo] = useState<{ versionName: string; apkUrl: string; apkAvailable: boolean } | null>(null);
 
     useEffect(() => {
         if (!isOpen) return;
+        SQLService.getMobileVersion()
+            .then((v) => setApkInfo(v))
+            .catch(() => setApkInfo(null));
         SQLService.getSettings()
             .then((s) => {
                 if (s?.mobileAppUrl) {
@@ -172,6 +176,14 @@ const MobileInstallQRModal: React.FC<MobileInstallQRModalProps> = ({ isOpen, onC
                             <ShieldCheck size={14} /> Protejat cu 2FA & GPS
                         </span>
                         <div className="flex gap-2">
+                            {apkInfo?.apkAvailable && (
+                                <a
+                                    href={apkInfo.apkUrl}
+                                    className="px-3 py-2 text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white rounded-lg flex items-center gap-1.5 shadow-sm transition-colors"
+                                >
+                                    <Download size={14} /> APK Android (v{apkInfo.versionName})
+                                </a>
+                            )}
                             <button
                                 type="button"
                                 onClick={onClose}

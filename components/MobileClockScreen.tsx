@@ -4,6 +4,8 @@ import ClockWidget from './ClockWidget';
 import BioeelLogo from './BioeelLogo';
 import { User, Office, BreakConfig, Holiday, LeaveRequest, LeaveStatus, ShiftStatus, Coordinates, Notification, DailySchedule, WorkSchedule } from '../types';
 import { formatDateRO, countWorkingDays, toLocalDateISO } from '../utils/date';
+import { isNativeAndroidApp, checkMobileAppUpdate, openApkDownload, MobileUpdateStatus } from '../utils/capacitorMobile';
+import { SQLService } from '../services/sqlService';
 
 interface BeforeInstallPromptEvent extends Event {
     prompt: () => Promise<void>;
@@ -78,6 +80,19 @@ const MobileClockScreen: React.FC<MobileClockScreenProps> = ({
     const [showInstallHelp, setShowInstallHelp] = useState(false);
     const [showNotifications, setShowNotifications] = useState(false);
     const [showIosBanner, setShowIosBanner] = useState<boolean>(() => typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent));
+    const [mobileUpdate, setMobileUpdate] = useState<MobileUpdateStatus | null>(null);
+    const [apkDownloadUrl, setApkDownloadUrl] = useState<string | null>(null);
+    const isNativeAndroid = isNativeAndroidApp();
+
+    useEffect(() => {
+        if (isNativeAndroid) {
+            checkMobileAppUpdate().then(res => { if (res?.hasUpdate) setMobileUpdate(res); }).catch(() => {});
+        } else if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)) {
+            SQLService.getMobileVersion()
+                .then(v => { if (v?.apkAvailable) setApkDownloadUrl(v.apkUrl); })
+                .catch(() => {});
+        }
+    }, [isNativeAndroid]);
 
     useEffect(() => {
         const standalone =
@@ -193,8 +208,26 @@ const MobileClockScreen: React.FC<MobileClockScreenProps> = ({
                 </div>
             </header>
 
+            {mobileUpdate?.hasUpdate && (
+                <div className="mx-4 mt-4 p-3.5 rounded-xl bg-amber-500 text-white shadow-md flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <Download size={20} className="shrink-0" />
+                        <div className="text-xs leading-snug">
+                            <p className="font-bold">Actualizare disponibilă (v{mobileUpdate.latestVersionName})</p>
+                            <p className="opacity-90">Instalează noua versiune din portal</p>
+                        </div>
+                    </div>
+                    <button
+                        onClick={() => openApkDownload(mobileUpdate.apkUrl)}
+                        className="px-3.5 py-2 bg-white text-amber-700 font-bold text-xs rounded-lg shadow-xs shrink-0 active:scale-95 transition-transform"
+                    >
+                        Actualizează
+                    </button>
+                </div>
+            )}
+
             {/* Android PWA One-Tap Install Banner */}
-            {!isStandalone && (
+            {!isStandalone && !isNativeAndroid && (
                 <div className="mx-4 mt-4 p-3.5 rounded-xl bg-emerald-600 text-white shadow-md flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                         <Download size={20} className="shrink-0" />
@@ -203,12 +236,22 @@ const MobileClockScreen: React.FC<MobileClockScreenProps> = ({
                             <p className="opacity-90">Acces rapid de pe ecranul telefonului</p>
                         </div>
                     </div>
-                    <button
-                        onClick={handleInstallClick}
-                        className="px-3.5 py-2 bg-white text-emerald-700 font-bold text-xs rounded-lg shadow-xs shrink-0 active:scale-95 transition-transform"
-                    >
-                        Instalează
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        {apkDownloadUrl && (
+                            <a
+                                href={apkDownloadUrl}
+                                className="px-3 py-2 bg-slate-900 text-white font-bold text-xs rounded-lg shadow-xs active:scale-95 transition-transform"
+                            >
+                                APK
+                            </a>
+                        )}
+                        <button
+                            onClick={handleInstallClick}
+                            className="px-3.5 py-2 bg-white text-emerald-700 font-bold text-xs rounded-lg shadow-xs shrink-0 active:scale-95 transition-transform"
+                        >
+                            Instalează
+                        </button>
+                    </div>
                 </div>
             )}
 

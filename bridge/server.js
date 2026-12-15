@@ -534,6 +534,48 @@ app.get('/api/v1/config/settings', asyncHandler(async (req, res) => {
     res.json(settings);
 }));
 
+// MOBILE APK VERSION & SELF-SERVICE DOWNLOAD
+const resolveDownloadFile = (filename) => {
+    const inDist = path.join(distDir, 'download', filename);
+    if (fs.existsSync(inDist)) return inDist;
+    const inPublic = path.join(__dirname, '..', 'public', 'download', filename);
+    if (fs.existsSync(inPublic)) return inPublic;
+    return null;
+};
+
+app.get('/api/v1/app/mobile-version', (req, res) => {
+    let meta = {
+        platform: 'android',
+        versionCode: 1,
+        versionName: '1.0.0',
+        releaseNotes: '',
+        apkUrl: '/pontaj/download/pontaj-smart.apk',
+        sha256: ''
+    };
+    const metaPath = resolveDownloadFile('mobile-version.json');
+    if (metaPath) {
+        try {
+            meta = { ...meta, ...JSON.parse(fs.readFileSync(metaPath, 'utf8')) };
+        } catch {
+            // keep defaults
+        }
+    }
+    const apkPath = resolveDownloadFile('pontaj-smart.apk');
+    const apkAvailable = Boolean(apkPath);
+    const sizeBytes = apkPath ? fs.statSync(apkPath).size : 0;
+    res.json({ ...meta, apkAvailable, sizeBytes });
+});
+
+app.get(['/pontaj/download/pontaj-smart.apk', '/download/pontaj-smart.apk'], (req, res) => {
+    const apkPath = resolveDownloadFile('pontaj-smart.apk');
+    if (!apkPath) {
+        return res.status(404).json({ error: 'Fișierul APK Android nu a fost publicat încă pe server.' });
+    }
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', 'attachment; filename="PontajSmart-Bioeel.apk"');
+    res.sendFile(apkPath);
+});
+
 app.post('/api/v1/config/settings', asyncHandler(async (req, res) => {
     if (forbid(req, res, canEditConfig(req.user), 'config changes require ADMIN')) return;
     const pool = await connectDB();

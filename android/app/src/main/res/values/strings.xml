@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Pontaj Smart Bioeel</string>
+    <string name="title_activity_main">Pontaj Smart Bioeel</string>
+    <string name="package_name">ro.bioeel.pontajsmart</string>
+    <string name="custom_url_scheme">ro.bioeel.pontajsmart</string>
+</resources>

@@ -28,9 +28,22 @@ export const isDateInLockedPeriod = (dateStr: string, lockedDate: string): boole
 };
 
 // --- API CONNECTION CONFIG ---
+const resolveApiBaseUrl = () => {
+    if (typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.()) {
+        try {
+            const customOrigin = window.localStorage.getItem('pontaj_api_origin');
+            if (customOrigin) return `${customOrigin.replace(/\/$/, '')}/pontaj/api/v1`;
+        } catch {
+            // ignore storage errors
+        }
+        return 'https://apps.bioeel.ro/pontaj/api/v1';
+    }
+    return '/pontaj/api/v1';
+};
+
 export const API_CONFIG = {
     // Same origin in production (Nginx) and dev (Vite proxy in vite.config.ts) so the session cookie is always sent.
-    BASE_URL: '/pontaj/api/v1',
+    BASE_URL: resolveApiBaseUrl(),
     TIMEOUT: 15000
 };
 

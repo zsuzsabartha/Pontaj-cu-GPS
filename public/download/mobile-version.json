@@ -1,0 +1,8 @@
+{
+  "platform": "android",
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "releaseNotes": "Versiune inițială aplicație mobilă Android (GPS, Geofencing, Concedii CO/COR).",
+  "apkUrl": "/pontaj/download/pontaj-smart.apk",
+  "sha256": ""
+}
